@@ -44,42 +44,40 @@ def get_adapter(db_key):
         return Neo4jAdapter(cfg, db_key)
 
 def observe_resource_usage(db_key):
-    """Observes resource usage of a Docker container."""
+    """Observes resource usage of a Docker container (Memory and Disk layer size)."""
     cfg = DB_CONFIGS[db_key]
     if cfg["type"] == "cloud":
         return "not observable", "not observable"
     
     import subprocess
+    mem_usage = "not observable"
+    disk_size = "not observable"
+    
     try:
         # Run docker stats to get memory usage
         res = subprocess.run(
             ["docker", "stats", cfg["container_name"], "--no-stream", "--format", "{{.MemUsage}}"],
-            capture_output=True, text=True, check=True
+            capture_output=True, text=True, timeout=5
         )
-        mem_usage = res.stdout.strip()
-        
-        # Run docker inspect to get disk usage or size (we can just check storage footprint)
-        # For simplicity, we can also check the docker volume or say "observable"
-        # Let's get container stats
-        return mem_usage if mem_usage else "0B", "1 GB (Max)"
+        if res.returncode == 0 and res.stdout.strip():
+            mem_usage = res.stdout.strip()
     except Exception:
-        return "error reading", "error reading"
+        pass
+        
+    try:
+        # Run docker ps -a to get container layer size
+        res = subprocess.run(
+            ["docker", "ps", "-a", "--filter", f"name={cfg['container_name']}", "--format", "{{.Size}}"],
+            capture_output=True, text=True, timeout=5
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            disk_size = res.stdout.strip()
+    except Exception:
+        pass
+        
+    return mem_usage, disk_size
 
-def run_mixed_client(adapter, duration, read_mix=0.9):
-    """Simulates a single client running mixed workload (read/write) for a duration."""
-    start_time = time.time()
-    success_count = 0
-    failure_count = 0
-    
-    # We need a pool of nodes to read from
-    # But since the client doesn't have the node list directly, we can read a random sample
-    # or just use random IDs in range of SNAP dataset (e.g. 9211012, etc.)
-    # We can pre-fetch some IDs or generate them. Let's use a list of known node IDs
-    # passed to the function or lookups.
-    # For simplicity, we will query from a small list of known paper IDs from HepTh
-    # HepTh paper IDs are typically 7 digits, e.g. 9211000 - 9211200 or similar
-    # We will pass a sample of node IDs
-    return success_count
+
 
 def benchmark_db(db_key, nodes, relationships, limit_tests=False):
     cfg = DB_CONFIGS[db_key]
@@ -614,7 +612,7 @@ def main():
     # let's run on the full dataset of ~352k relationships!
     # Let's load the dataset
     print("Loading SNAP Arxiv HepTh Citation Network dataset...")
-    nodes, relationships = dataset_manager.load_dataset()
+    nodes, relationships = dataset_manager.load_dataset(limit_relationships=150000)
     
     all_results = {}
     
@@ -635,10 +633,29 @@ def main():
     # Generate charts
     generate_charts(all_results)
     
-    # Generate markdown report
+    # Generate markdown report tables and visual links
     report_md = format_markdown_report(all_results, len(nodes), len(relationships))
-    with open("README.md", "w") as f:
-        f.write(report_md)
+    
+    # Update README.md if it exists and has the placeholder
+    updated = False
+    if os.path.exists("README.md"):
+        try:
+            with open("README.md", "r", encoding="utf-8") as f:
+                content = f.read()
+            if "<!-- BENCHMARK_RESULTS -->" in content:
+                # Keep the placeholder so it can be re-run if needed
+                new_content = content.replace("<!-- BENCHMARK_RESULTS -->", f"<!-- BENCHMARK_RESULTS -->\n\n{report_md}")
+                with open("README.md", "w", encoding="utf-8") as f:
+                    f.write(new_content)
+                updated = True
+                print("Successfully updated benchmark results in README.md.")
+        except Exception as e:
+            print(f"Warning: Failed to update README.md: {e}")
+            
+    if not updated:
+        with open("README.md", "w", encoding="utf-8") as f:
+            f.write(report_md)
+        print("Wrote complete report to README.md.")
         
     print("\nBENCHMARKING COMPLETED SUCCESSFULLY!")
     print("Results saved in results.json")

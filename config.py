@@ -47,7 +47,7 @@ DB_CONFIGS = {
     "memgraph": {
         "name": "Memgraph",
         "type": "docker",
-        "image": "memgraph/memgraph:latest",
+        "image": "memgraph/memgraph:2.14.1",
         "container_name": "benchmark-memgraph",
         "ports": {7688: 7687},
         "uri": "bolt://localhost:7688",
@@ -58,7 +58,7 @@ DB_CONFIGS = {
     "falkordb": {
         "name": "FalkorDB",
         "type": "docker",
-        "image": "falkordb/falkordb:latest",
+        "image": "falkordb/falkordb:4.0.0",
         "container_name": "benchmark-falkordb",
         "ports": {7689: 6379},
         "uri": "redis://localhost:7689",
@@ -69,7 +69,7 @@ DB_CONFIGS = {
     "arcadedb": {
         "name": "ArcadeDB",
         "type": "docker",
-        "image": "arcadedb/arcadedb:latest",
+        "image": "arcadedb/arcadedb:24.3.1",
         "container_name": "benchmark-arcadedb",
         "ports": {7690: 7687, 8585: 8585},
         "uri": "bolt://localhost:7690",
